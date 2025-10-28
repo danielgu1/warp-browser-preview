@@ -1,0 +1,89 @@
+Project Brief — “Warp Preview + Services Mock”
+Goal
+Build a self-contained desktop/web demo that looks like Warp and simulates:
+a terminal with canned commands,
+an in-Warp browser preview tab that surfaces console + network + errors,
+a Services & Ports sidebar,
+simple agent suggestions that trigger from those signals.
+This is a visual, interactive prototype for interviews—no real shells, no real DevTools—just believable behavior.
+Deliverables (MVP)
+Single app with a Warp-like 3-pane layout:
+Left sidebar: Services & Ports Hub (discover, start/stop, health).
+Center: Terminal pane with a prompt and scrollback, accepts canned commands.
+Top tabs above center: Terminal | Preview | Network | Console | Timeline.
+Preview Tab: embedded webview mock (static page) that can emit synthetic console messages, JS errors, and network request rows into the app state.
+Network Tab: filterable table of network events (method, URL, status, duration).
+Console Tab: list of console logs (level, message, stack snippet).
+Timeline Tab: unified, time-ordered feed of terminal logs + network + console + service changes.
+Agent Suggestions: contextual banners/cards that appear when certain events occur (e.g., 500s, slow endpoints, React error boundaries) with one-click canned actions.
+Constraints & Scope
+No shell execution. Terminal input → canned responses.
+No real browser engine/CDP. The “Preview” is a component that can send fake events.
+Local only. No backend required; all data in memory.
+Looks legit. Aim for production-like polish (fonts, padding, shadows), but keep logic simple.
+Tech/Tooling (suggested, not mandatory)
+Frontend: React + Vite + Tailwind + shadcn/ui + lucide-react icons + Framer Motion.
+State: single global store (Zustand/Redux) or React Context.
+Packaging: Web app is fine; optionally wrap in Electron/Tauri to feel desktop-y.
+UX & Layout Requirements
+Global frame
+Top bar with project name (e.g., “nextjs-app”), a “Run Profile” dropdown, and a “Share Preview” button (opens modal with a fake share URL).
+Dark theme by default.
+Left Sidebar — “Services & Ports”
+Section “Services”
+Rows for:
+web (port 3000) — status: Stopped/Starting/Healthy
+api (port 5173) — status: Stopped/Starting/Degraded
+Each row has: play/stop buttons, a small health dot, last log message hover.
+Section “Ports”
+Table of {Port, Owner, Status}; simulate a conflict on 3000 when appropriate.
+Button “Fix conflict” → produces a canned resolution (kill orphaned PID or bump to 3001).
+Center Pane Tabs
+Terminal Tab (default):
+Prompt line (user@mock %) with input field.
+Scrollback list with timestamps and levels (info/warn/error).
+Support these canned commands:
+help → prints command list.
+npm run dev → transitions web service: Stopped→Starting→Healthy; prints logs; auto-opens a dismissible toast “Preview available on http://localhost:3000 (Open Preview)”.
+curl /api/slow → adds a slow network event (e.g., 2100ms, 200 OK) and triggers an Agent Suggestion card in Timeline.
+curl /api/fail → adds a 500 event and an app console error; triggers Agent Suggestion “Create repro artifact”.
+throw error → emits a JS runtime error into Console (with a fake stack and source map link).
+status → prints table of services + ports.
+share preview → opens the Share modal.
+Preview Tab:
+Shows a static “app” (header + button + list). Clicking “Simulate Click” should:
+Log console.info("Clicked CTA")
+Fire a /api/track POST network event (201, 45ms)
+Button “Simulate React error” → triggers an error entry in Console + Timeline.
+Button “Simulate slow route” → triggers a /api/slow GET (2200ms) + Agent Suggestion.
+Network Tab:
+Table: {Time, Method, URL, Status, ms} with filters (status, method) and a search box.
+Row click → side drawer with details (headers, body) populated with lorem/fake JSON.
+Console Tab:
+List: {Time, Level, Message, File:line}.
+Row click → side drawer with stack frames; “Open in editor” button does nothing but shows a toast.
+Timeline Tab:
+Time-ordered rows across event types. Chips show source: terminal / network / console / service.
+Inline Agent Suggestion cards appear here and in a small floating panel top-right.
+“Agent Suggestion” Triggers (MVP)
+Slow request: any network event with ms > 1500
+Card title: “Investigate slow request”
+Body: highlights waterfall (just text), suggests adding Cache-Control: max-age=60
+CTA buttons:
+“Generate repro (HAR + curl)” → shows a modal with fake HAR JSON and a curl snippet
+“Open related logs” → switches to Terminal tab and filters lines relevant to /api/slow
+HTTP 500: any network status >= 500
+Card title: “Create minimal repro”
+Body: “Captured console + request payload; propose issue draft?”
+CTA:
+“Draft GitHub issue” → opens a modal prefilled with title, steps, expected/actual.
+React error: when throw error or “Simulate React error” is hit
+Card title: “Map error to source”
+CTA:
+“Show source location” → opens Console drawer with a fake symbolicated frame.
+Data Model (simple, in-memory)
+Service: { id: "web"|"api", name, port, status: "stopped"|"starting"|"healthy"|"degraded", lastLog?: string }
+LogLine: { id, tsISO, source: "terminal"|"service", level: "info"|"warn"|"error", text }
+NetEvent: { id, tsISO, method, url, status, ms, request?: {...}, response?: {...} }
+ConsoleEvent: { id, tsISO, level: "log"|"info"|"warn"|"error", message, file?: string, line?: number, stack?: string[] }
+TimelineItem: union of the above + { type: "agent", title, body, ctas: [{label, action}] }
